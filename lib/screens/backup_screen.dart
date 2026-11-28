@@ -5,10 +5,9 @@ import '../data/backup_service.dart';
 import '../services/app_channel.dart';
 import '../theme.dart';
 import '../widgets/form_parts.dart';
-import 'restore_screen.dart';
 
-/// Màn hình Sao lưu: tạo file sao lưu mã hóa; có lối vào Khôi phục.
-/// Đóng với kết quả true nếu đã khôi phục (danh sách tài khoản thay đổi).
+/// Màn hình 9: Sao lưu – tạo file sao lưu mã hóa.
+/// (Bản 1.0.2: Khôi phục có mục riêng trong Cài đặt.)
 class BackupScreen extends StatefulWidget {
   const BackupScreen({super.key});
 
@@ -70,12 +69,7 @@ class _BackupScreenState extends State<BackupScreen> {
         _confirm.clear();
         await _showSavedDialog(count);
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Đã hủy, chưa lưu file sao lưu.',
-                style: TextStyle(fontSize: 17)),
-          ),
-        );
+        showAppSnack(context, 'Đã hủy, chưa lưu file sao lưu.');
       }
     } catch (_) {
       if (!mounted) return;
@@ -90,33 +84,30 @@ class _BackupScreenState extends State<BackupScreen> {
     return showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
         icon: const Icon(Icons.check_circle_rounded,
-            color: AppColors.accent, size: 48),
-        title: const Text('Đã sao lưu'),
+            color: AppColors.ok, size: 52),
+        title: const Text('Đã sao lưu',
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
         content: Text(
           'Đã lưu $count tài khoản vào file.\n\n'
           'Nhớ cất mật khẩu sao lưu ở nơi an toàn. '
           'Quên mật khẩu thì không mở được file.',
-          style: const TextStyle(fontSize: 17, height: 1.4),
+          style: const TextStyle(fontSize: 17, height: 1.45),
         ),
         actions: [
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Đã hiểu', style: TextStyle(fontSize: 18)),
+            style: primaryButtonStyle(),
+            child: const Text('Đã hiểu'),
           ),
         ],
       ),
     );
   }
 
-  Future<void> _openRestore() async {
-    final restored = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => const RestoreScreen()),
-    );
-    if (restored == true && mounted) Navigator.of(context).pop(true);
-  }
-
-  Widget _passwordField(TextEditingController controller, bool isLast) {
+  Widget _passwordField(TextEditingController controller, bool isLast,
+      {Widget? trailing}) {
     return TextField(
       controller: controller,
       obscureText: _obscure,
@@ -126,21 +117,20 @@ class _BackupScreenState extends State<BackupScreen> {
       autocorrect: false,
       enableSuggestions: false,
       enableIMEPersonalizedLearning: false,
-      style: const TextStyle(fontSize: 22, color: AppColors.text),
-      onChanged: (_) {
-        if (_error != null) setState(() => _error = null);
-      },
+      style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w500),
+      onChanged: (_) => setState(() => _error = null),
       onSubmitted: isLast ? (_) => _createBackup() : null,
       decoration: appInputDecoration(
-        suffix: IconButton(
-          tooltip: _obscure ? 'Hiện mật khẩu' : 'Ẩn mật khẩu',
-          iconSize: 26,
-          color: AppColors.textSub,
-          onPressed: () => setState(() => _obscure = !_obscure),
-          icon: Icon(_obscure
-              ? Icons.visibility_outlined
-              : Icons.visibility_off_outlined),
-        ),
+        suffix: trailing ??
+            IconButton(
+              tooltip: _obscure ? 'Hiện mật khẩu' : 'Ẩn mật khẩu',
+              iconSize: 26,
+              color: AppColors.textSub,
+              onPressed: () => setState(() => _obscure = !_obscure),
+              icon: Icon(_obscure
+                  ? Icons.visibility_outlined
+                  : Icons.visibility_off_outlined),
+            ),
       ),
     );
   }
@@ -148,105 +138,158 @@ class _BackupScreenState extends State<BackupScreen> {
   @override
   Widget build(BuildContext context) {
     final count = AccountStore.instance.items.length;
+    final strength = _Strength.of(_password.text);
+    final matches =
+        _confirm.text.isNotEmpty && _confirm.text == _password.text;
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: AppColors.background,
-        surfaceTintColor: Colors.transparent,
-      ),
       body: SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Sao lưu',
-                style: TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.text,
+        child: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    PageHeader(
+                      title: 'Sao lưu',
+                      subtitle:
+                          'Xuất $count tài khoản ra một file đã mã hóa. '
+                          'Bạn tự chọn nơi lưu, ví dụ Google Drive.',
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const FieldLabel('Mật khẩu sao lưu'),
+                          _passwordField(_password, false),
+                          const SizedBox(height: 12),
+                          _StrengthBar(strength: strength),
+                          const SizedBox(height: 22),
+                          const FieldLabel('Nhập lại'),
+                          _passwordField(
+                            _confirm,
+                            true,
+                            trailing: matches
+                                ? const Padding(
+                                    padding: EdgeInsets.only(right: 12),
+                                    child: Icon(Icons.check_rounded,
+                                        color: AppColors.ok, size: 28),
+                                  )
+                                : null,
+                          ),
+                          if (_error != null) ...[
+                            const SizedBox(height: 12),
+                            Text(
+                              _error!,
+                              style: const TextStyle(
+                                fontSize: 16.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.error,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 20),
+                          const NoteBox(
+                            'Quên mật khẩu sao lưu thì không mở được file. '
+                            'Hãy ghi ra giấy và cất riêng, tách khỏi điện thoại.',
+                            kind: NoteKind.warn,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 8),
-              Text(
-                'Xuất toàn bộ $count tài khoản ra một file đã mã hóa. '
-                'Bạn tự chọn nơi lưu, ví dụ Google Drive.',
-                style: const TextStyle(
-                    fontSize: 18, color: AppColors.textSub, height: 1.4),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+              child: PrimaryButton(
+                label: 'Tạo file sao lưu',
+                busyText: _busy ? 'Đang mã hóa...' : null,
+                onPressed: _createBackup,
               ),
-              const SizedBox(height: 28),
-              const FieldLabel('Mật khẩu sao lưu'),
-              const SizedBox(height: 10),
-              _passwordField(_password, false),
-              const SizedBox(height: 8),
-              const Text(
-                'Ít nhất 10 ký tự. Nên dùng một câu dài dễ nhớ. '
-                'Không dùng passcode 6 số.',
-                style: TextStyle(
-                    fontSize: 16, color: AppColors.textSub, height: 1.4),
-              ),
-              const SizedBox(height: 20),
-              const FieldLabel('Nhập lại mật khẩu sao lưu'),
-              const SizedBox(height: 10),
-              _passwordField(_confirm, true),
-              if (_error != null) ...[
-                const SizedBox(height: 12),
-                Text(
-                  _error!,
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.error,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Đánh giá sơ bộ độ mạnh mật khẩu sao lưu (chỉ để gợi ý, tính ngay trên máy).
+class _Strength {
+  const _Strength(this.bars, this.label, this.color);
+
+  final int bars; // 0–4 vạch
+  final String label;
+  final Color color;
+
+  static _Strength of(String p) {
+    if (p.isEmpty) {
+      return const _Strength(0, 'Ít nhất 10 ký tự, nên là một câu dài',
+          AppColors.textSub);
+    }
+    if (p.length < kMinBackupPasswordLength) {
+      return _Strength(1, 'Quá ngắn · ${p.length}/$kMinBackupPasswordLength ký tự',
+          AppColors.error);
+    }
+    var kinds = 0;
+    if (RegExp(r'[a-z]').hasMatch(p)) kinds++;
+    if (RegExp(r'[A-Z]').hasMatch(p)) kinds++;
+    if (RegExp(r'[0-9]').hasMatch(p)) kinds++;
+    if (RegExp(r'[^a-zA-Z0-9]').hasMatch(p)) kinds++;
+    var score = 1;
+    if (p.length >= 14) score++;
+    if (p.length >= 20 || kinds >= 3) score++;
+    return switch (score) {
+      1 => _Strength(2, 'Tạm được · ${p.length} ký tự', AppColors.warnText),
+      2 => _Strength(3, 'Khá mạnh · ${p.length} ký tự', AppColors.ok),
+      _ => _Strength(4, 'Rất mạnh · ${p.length} ký tự', AppColors.ok),
+    };
+  }
+}
+
+class _StrengthBar extends StatelessWidget {
+  const _StrengthBar({required this.strength});
+
+  final _Strength strength;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              for (var i = 0; i < 4; i++) ...[
+                if (i > 0) const SizedBox(width: 6),
+                Expanded(
+                  child: Container(
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: i < strength.bars
+                          ? strength.color
+                          : const Color(0xFFD7DEE8),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
                   ),
                 ),
               ],
-              const SizedBox(height: 20),
-              const WarningBox(
-                'Quên mật khẩu sao lưu thì KHÔNG mở được file. '
-                'Hãy ghi lại và cất ở nơi an toàn, tách riêng khỏi điện thoại.',
-              ),
-              const SizedBox(height: 24),
-              SizedBox(
-                height: 64,
-                child: FilledButton(
-                  onPressed: _busy ? null : _createBackup,
-                  style: primaryButtonStyle(),
-                  child: _busy
-                      ? busyLabel('Đang mã hóa...')
-                      : const Text('Tạo file sao lưu'),
-                ),
-              ),
-              const SizedBox(height: 40),
-              const Divider(height: 1, color: AppColors.border),
-              const SizedBox(height: 24),
-              const Text(
-                'Khôi phục',
-                style: TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.text,
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Đổi máy mới hoặc cài lại app? Lấy lại tài khoản từ file sao lưu.',
-                style: TextStyle(
-                    fontSize: 18, color: AppColors.textSub, height: 1.4),
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                height: 60,
-                child: OutlinedButton.icon(
-                  onPressed: _busy ? null : _openRestore,
-                  style: secondaryButtonStyle(),
-                  icon: const Icon(Icons.restore_rounded, size: 24),
-                  label: const Text('Khôi phục từ file'),
-                ),
-              ),
             ],
           ),
-        ),
+          const SizedBox(height: 8),
+          Text(
+            strength.label,
+            style: TextStyle(
+              fontSize: 14.5,
+              fontWeight: FontWeight.w600,
+              color: strength.color,
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/app_channel.dart';
 import '../theme.dart';
 import '../widgets/app_icon.dart';
+import '../widgets/form_parts.dart';
 
 /// Màn hình 4: Chọn app để thêm (các app đang có trên điện thoại).
 /// Bấm "Chọn ..." thì trả app đã chọn về màn hình trước.
@@ -22,81 +23,27 @@ class _PickAppScreenState extends State<PickAppScreen> {
     final selected = _selected;
     return Scaffold(
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 4),
-                child: Text(
-                  'Chọn app',
-                  style: TextStyle(
-                    fontSize: 30,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.text,
-                  ),
-                ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const PageHeader(
+              title: 'Chọn app',
+              subtitle: 'Các app đang có trên điện thoại',
+            ),
+            const SizedBox(height: 20),
+            Expanded(child: _buildGrid()),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+              child: PrimaryButton(
+                label: selected == null
+                    ? 'Chọn một app'
+                    : 'Chọn ${selected.label}',
+                onPressed: selected == null
+                    ? null
+                    : () => Navigator.of(context).pop(selected),
               ),
-              const SizedBox(height: 8),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 4),
-                child: Text(
-                  'Các app đang có trên điện thoại',
-                  style: TextStyle(fontSize: 18, color: AppColors.textSub),
-                ),
-              ),
-              const SizedBox(height: 24),
-              Expanded(child: _buildGrid()),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  SizedBox(
-                    width: 120,
-                    height: 60,
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: AppColors.text,
-                        side: const BorderSide(color: AppColors.border, width: 2),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16)),
-                        textStyle: const TextStyle(
-                            fontSize: 18, fontWeight: FontWeight.w500),
-                      ),
-                      child: const Text('Quay lại'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: SizedBox(
-                      height: 60,
-                      child: FilledButton(
-                        onPressed: selected == null
-                            ? null
-                            : () => Navigator.of(context).pop(selected),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.accent,
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16)),
-                          textStyle: const TextStyle(
-                              fontSize: 21, fontWeight: FontWeight.w700),
-                        ),
-                        child: Text(
-                          selected == null
-                              ? 'Chọn một app'
-                              : 'Chọn ${selected.label}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -127,11 +74,12 @@ class _PickAppScreenState extends State<PickAppScreen> {
           );
         }
         return GridView.builder(
+          padding: const EdgeInsets.fromLTRB(14, 6, 14, 16),
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 3,
-            mainAxisSpacing: 16,
-            crossAxisSpacing: 8,
-            mainAxisExtent: 150,
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 6,
+            mainAxisExtent: 146,
           ),
           itemCount: apps.length,
           itemBuilder: (context, index) {
@@ -148,7 +96,7 @@ class _PickAppScreenState extends State<PickAppScreen> {
   }
 }
 
-/// Một ô app trong lưới; app đang chọn có vòng viền màu xanh.
+/// Một ô app trong lưới; app đang chọn có vòng viền xanh và dấu ✓.
 class _AppChoice extends StatelessWidget {
   const _AppChoice({
     required this.app,
@@ -166,39 +114,67 @@ class _AppChoice extends StatelessWidget {
       selected: selected,
       button: true,
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(20),
         onTap: onTap,
-        child: Column(
-          children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(
-                  color: selected ? AppColors.accent : Colors.transparent,
-                  width: 3,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Column(
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 150),
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(26),
+                      border: Border.all(
+                        color: selected ? AppColors.accent : Colors.transparent,
+                        width: 3,
+                      ),
+                    ),
+                    child: AppIcon(
+                      packageName: app.packageName,
+                      label: app.label,
+                      size: 68,
+                    ),
+                  ),
+                  if (selected)
+                    Positioned(
+                      top: -6,
+                      right: -6,
+                      child: Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          color: AppColors.accent,
+                          shape: BoxShape.circle,
+                          border:
+                              Border.all(color: AppColors.background, width: 3),
+                        ),
+                        child: const Icon(Icons.check_rounded,
+                            size: 16, color: Colors.white),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Flexible(
+                child: Text(
+                  app.label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 16,
+                    height: 1.2,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected ? AppColors.accentText : AppColors.text,
+                  ),
                 ),
               ),
-              child: AppIcon(
-                packageName: app.packageName,
-                label: app.label,
-                size: 72,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              app.label,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: selected ? AppColors.accentText : AppColors.text,
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

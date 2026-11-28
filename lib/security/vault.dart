@@ -69,6 +69,9 @@ const _kKdf = 'v1_kdf';
 const _kWrappedKey = 'v1_wrapped_key';
 const _kFailCount = 'v1_fail_count';
 const _kLockUntil = 'v1_lock_until';
+// Đổi passcode: dữ liệu mới được ghi tạm vào đây trước, rồi mới chép sang
+// các mục chính. Nếu app bị tắt ngang giữa chừng, lần mở sau sẽ chép tiếp.
+const _kPending = 'v1_pending_rewrap';
 
 const _nonceLength = 12; // AES-GCM nonce 96 bit
 const _macLength = 16; // AES-GCM tag 128 bit
@@ -121,6 +124,7 @@ class Vault {
 
   /// Thử mở khóa bằng passcode.
   Future<UnlockResult> unlock(String passcode) async {
+    await _finishPendingChange();
     final locked = await lockRemaining();
     if (locked > Duration.zero) return UnlockLocked(locked);
 
@@ -155,6 +159,39 @@ class Vault {
       }
       return UnlockWrong(kMaxFreeAttempts - fails);
     }
+  }
+
+  /// Đặt passcode mới (bản 1.0.2). Chỉ gọi khi đã mở khóa và đã kiểm tra
+  /// passcode cũ bằng [unlock]. Chìa khóa dữ liệu giữ nguyên, chỉ khóa lại
+  /// bằng passcode mới với salt mới – dữ liệu tài khoản không phải mã hóa lại.
+  Future<void> changePasscode(String newPasscode) async {
+    final dataKey = _dataKey;
+    if (dataKey == null) throw StateError('App chưa được mở khóa');
+    final salt = _randomBytes(16);
+    final passKey = await _deriveKey(newPasscode, salt, kDefaultKdf);
+    final box =
+        await _aes.encrypt(await dataKey.extractBytes(), secretKey: passKey);
+    await _storage.write(
+      key: _kPending,
+      value: jsonEncode({
+        'kdf': kDefaultKdf.toJson(),
+        'salt': base64Encode(salt),
+        'wrapped': base64Encode(box.concatenation()),
+      }),
+    );
+    await _finishPendingChange();
+    await _resetFails();
+  }
+
+  /// Chép bản passcode mới đang chờ (nếu có) sang các mục chính.
+  Future<void> _finishPendingChange() async {
+    final pending = await _storage.read(key: _kPending);
+    if (pending == null) return;
+    final m = jsonDecode(pending) as Map<String, dynamic>;
+    await _storage.write(key: _kKdf, value: jsonEncode(m['kdf']));
+    await _storage.write(key: _kSalt, value: m['salt'] as String);
+    await _storage.write(key: _kWrappedKey, value: m['wrapped'] as String);
+    await _storage.delete(key: _kPending);
   }
 
   /// Còn bị khóa tạm bao lâu (0 nếu không bị khóa).

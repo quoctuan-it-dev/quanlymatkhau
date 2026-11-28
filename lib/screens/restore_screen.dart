@@ -6,9 +6,10 @@ import '../data/account_store.dart';
 import '../data/backup_service.dart';
 import '../services/app_channel.dart';
 import '../theme.dart';
+import '../widgets/app_icon.dart';
 import '../widgets/form_parts.dart';
 
-/// Màn hình Khôi phục: chọn file → nhập mật khẩu sao lưu → xem trước → khôi phục.
+/// Màn hình 10: Khôi phục – chọn file → nhập mật khẩu sao lưu → xem trước → khôi phục.
 /// Đóng với kết quả true nếu đã khôi phục.
 class RestoreScreen extends StatefulWidget {
   const RestoreScreen({super.key});
@@ -96,39 +97,20 @@ class _RestoreScreenState extends State<RestoreScreen> {
     if (opened == null) return;
     final current = AccountStore.instance.items.length;
     if (current > 0) {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Thay thế dữ liệu hiện có?'),
-          content: Text(
-            'Toàn bộ $current tài khoản đang có trong máy sẽ bị thay bằng '
+      final ok = await confirmDialog(
+        context,
+        title: 'Thay thế dữ liệu hiện có?',
+        message: 'Toàn bộ $current tài khoản đang có trong máy sẽ bị thay bằng '
             '${opened.entries.length} tài khoản trong file. Không thể hoàn tác.',
-            style: const TextStyle(fontSize: 17, height: 1.4),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Hủy', style: TextStyle(fontSize: 18)),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Thay thế', style: TextStyle(fontSize: 18)),
-            ),
-          ],
-        ),
+        confirmText: 'Thay thế',
       );
-      if (ok != true || !mounted) return;
+      if (!ok || !mounted) return;
     }
     setState(() => _busy = true);
     try {
       await AccountStore.instance.replaceAll(opened.entries);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Đã khôi phục ${opened.entries.length} tài khoản.',
-              style: const TextStyle(fontSize: 17)),
-        ),
-      );
+      showAppSnack(context, 'Đã khôi phục ${opened.entries.length} tài khoản.');
       Navigator.of(context).pop(true);
     } catch (_) {
       if (!mounted) return;
@@ -147,101 +129,125 @@ class _RestoreScreenState extends State<RestoreScreen> {
   @override
   Widget build(BuildContext context) {
     final opened = _opened;
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: AppColors.background,
-        surfaceTintColor: Colors.transparent,
-      ),
-      body: SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Khôi phục',
-                style: TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.text,
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Lấy lại tài khoản từ file sao lưu đã tạo trước đó.',
-                style: TextStyle(
-                    fontSize: 18, color: AppColors.textSub, height: 1.4),
-              ),
-              const SizedBox(height: 28),
-              if (opened != null)
-                ..._buildPreview(opened)
-              else if (_file != null)
-                ..._buildPassword()
-              else
-                ..._buildPick(),
-              if (_error != null) ...[
-                const SizedBox(height: 16),
-                Text(
-                  _error!,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.error,
-                  ),
-                ),
-              ],
-            ],
+    final String subtitle;
+    final Widget bottom;
+    final List<Widget> body;
+    if (opened != null) {
+      subtitle = 'Mở file thành công. Kiểm tra trước khi khôi phục.';
+      body = _buildPreview(opened);
+      bottom = Column(
+        children: [
+          PrimaryButton(
+            label: 'Khôi phục ${opened.entries.length} tài khoản',
+            busyText: _busy ? 'Đang khôi phục...' : null,
+            onPressed: opened.entries.isEmpty ? null : _restore,
           ),
+          const SizedBox(height: 4),
+          SizedBox(
+            width: double.infinity,
+            child: TextButton(
+              onPressed: _busy ? null : () => Navigator.of(context).pop(),
+              style: ghostButtonStyle(),
+              child: const Text('Hủy'),
+            ),
+          ),
+        ],
+      );
+    } else if (_file != null) {
+      subtitle = 'Nhập mật khẩu đã đặt lúc sao lưu.';
+      body = _buildPassword();
+      bottom = PrimaryButton(
+        label: 'Mở file',
+        busyText: _busy ? 'Đang giải mã...' : null,
+        onPressed: _openFile,
+      );
+    } else {
+      subtitle = 'Lấy lại tài khoản từ file sao lưu đã tạo trước đó.';
+      body = _buildPick();
+      bottom = PrimaryButton(
+        label: 'Chọn file sao lưu',
+        icon: Icons.folder_open_rounded,
+        onPressed: _pickFile,
+      );
+    }
+
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    PageHeader(title: 'Khôi phục', subtitle: subtitle),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ...body,
+                          if (_error != null) ...[
+                            const SizedBox(height: 14),
+                            Text(
+                              _error!,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 16.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.error,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+              child: bottom,
+            ),
+          ],
         ),
       ),
     );
   }
 
-  /// Bước 1: chọn file.
+  /// Bước 1: chưa chọn file.
   List<Widget> _buildPick() {
-    return [
-      SizedBox(
-        height: 64,
-        child: FilledButton.icon(
-          onPressed: _pickFile,
-          style: primaryButtonStyle(),
-          icon: const Icon(Icons.folder_open_rounded, size: 26),
-          label: const Text('Chọn file sao lưu'),
-        ),
-      ),
-      const SizedBox(height: 12),
-      const Text(
-        'File có đuôi .qlmk, ví dụ quanlymatkhau-20261107.qlmk',
-        textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 16, color: AppColors.textSub),
+    return const [
+      NoteBox(
+        'File sao lưu có đuôi .qlmk, ví dụ quanlymatkhau-20261128.qlmk. '
+        'Thường nằm trong Google Drive hoặc thư mục Tải xuống.',
       ),
     ];
   }
 
-  /// Bước 2: nhập mật khẩu sao lưu.
+  /// Bước 2: đã chọn file, nhập mật khẩu sao lưu.
   List<Widget> _buildPassword() {
     return [
-      Container(
-        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.border, width: 2),
-        ),
+      AppCard(
+        padding: const EdgeInsets.fromLTRB(18, 10, 8, 10),
         child: Row(
           children: [
-            const Icon(Icons.description_outlined, color: AppColors.accent),
-            const SizedBox(width: 12),
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: AppColors.accentSoft,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: const Icon(Icons.description_outlined,
+                  color: AppColors.accentText),
+            ),
+            const SizedBox(width: 14),
             const Expanded(
               child: Text(
                 'Đã chọn file sao lưu',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.text,
-                ),
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
               ),
             ),
             TextButton(
@@ -250,15 +256,13 @@ class _RestoreScreenState extends State<RestoreScreen> {
                 foregroundColor: AppColors.accentText,
                 minimumSize: const Size(0, 48),
               ),
-              child: const Text('Chọn file khác',
-                  style: TextStyle(fontSize: 16)),
+              child: const Text('Đổi file', style: TextStyle(fontSize: 16)),
             ),
           ],
         ),
       ),
       const SizedBox(height: 24),
       const FieldLabel('Mật khẩu sao lưu'),
-      const SizedBox(height: 10),
       TextField(
         controller: _password,
         obscureText: _obscure,
@@ -268,7 +272,7 @@ class _RestoreScreenState extends State<RestoreScreen> {
         autocorrect: false,
         enableSuggestions: false,
         enableIMEPersonalizedLearning: false,
-        style: const TextStyle(fontSize: 22, color: AppColors.text),
+        style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w500),
         onChanged: (_) {
           if (_error != null) setState(() => _error = null);
         },
@@ -285,72 +289,75 @@ class _RestoreScreenState extends State<RestoreScreen> {
           ),
         ),
       ),
-      const SizedBox(height: 24),
-      SizedBox(
-        height: 64,
-        child: FilledButton(
-          onPressed: _busy ? null : _openFile,
-          style: primaryButtonStyle(),
-          child: _busy ? busyLabel('Đang giải mã...') : const Text('Mở file'),
-        ),
-      ),
     ];
   }
 
-  /// Bước 3: xem trước và khôi phục.
+  /// Bước 3: xem trước nội dung file.
   List<Widget> _buildPreview(OpenedBackup opened) {
     final count = opened.entries.length;
     final current = AccountStore.instance.items.length;
     final names = opened.entries.map((e) => e.appName).join(', ');
     return [
-      Text(
-        'File sao lưu ngày ${_formatDate(opened.createdAt)} có $count tài khoản:',
-        style: const TextStyle(
-          fontSize: 18,
-          fontWeight: FontWeight.w500,
-          color: AppColors.text,
-          height: 1.4,
+      AppCard(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+        child: Row(
+          children: [
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: AppColors.accentSoft,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: const Icon(Icons.description_outlined,
+                  color: AppColors.accentText),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                'Sao lưu ngày ${_formatDate(opened.createdAt)}',
+                style:
+                    const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
         ),
       ),
-      const SizedBox(height: 12),
-      Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.border, width: 2),
-        ),
-        child: Text(
-          names.isEmpty ? 'Không có tài khoản nào.' : names,
-          style: const TextStyle(
-              fontSize: 18, color: AppColors.text, height: 1.5),
+      const SizedBox(height: 14),
+      AppCard(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('$count tài khoản trong file',
+                style: const TextStyle(
+                    fontSize: 17, fontWeight: FontWeight.w700)),
+            if (count > 0) ...[
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  for (final e in opened.entries.take(12))
+                    AppIcon(
+                        packageName: e.packageName,
+                        label: e.appName,
+                        size: 52),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(names,
+                  style: const TextStyle(
+                      fontSize: 15.5, color: AppColors.textSub, height: 1.45)),
+            ],
+          ],
         ),
       ),
-      const SizedBox(height: 20),
       if (current > 0) ...[
-        WarningBox(
-            'Khôi phục sẽ THAY THẾ toàn bộ $current tài khoản đang có trong máy.'),
-        const SizedBox(height: 20),
+        const SizedBox(height: 14),
+        NoteBox('Sẽ thay thế $current tài khoản đang có trong máy.',
+            kind: NoteKind.warn),
       ],
-      SizedBox(
-        height: 64,
-        child: FilledButton(
-          onPressed: _busy || count == 0 ? null : _restore,
-          style: primaryButtonStyle(),
-          child: _busy
-              ? busyLabel('Đang khôi phục...')
-              : Text('Khôi phục $count tài khoản'),
-        ),
-      ),
-      const SizedBox(height: 8),
-      TextButton(
-        onPressed: _busy ? null : () => Navigator.of(context).pop(),
-        style: TextButton.styleFrom(
-          foregroundColor: const Color(0xFF3D4A53),
-          minimumSize: const Size(0, 52),
-        ),
-        child: const Text('Hủy', style: TextStyle(fontSize: 18)),
-      ),
     ];
   }
 }

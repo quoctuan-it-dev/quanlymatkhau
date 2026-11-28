@@ -46,3 +46,6 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# File phat hanh (APK) - dua len GitHub Releases, khong dua vao code
+dist/

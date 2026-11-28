@@ -8,7 +8,7 @@ import 'backup_screen.dart';
 
 enum _Stage { idle, checking, upToDate, available, downloading, error }
 
-/// Màn hình Cập nhật app: kiểm tra GitHub → tải → kiểm tra → cài đè.
+/// Màn hình 11: Cập nhật app – kiểm tra GitHub → tải → kiểm tra → cài đè.
 class UpdateScreen extends StatefulWidget {
   const UpdateScreen({super.key});
 
@@ -72,29 +72,15 @@ class _UpdateScreenState extends State<UpdateScreen> {
     // Lần đầu: phải cho phép app này mở trình cài đặt.
     if (!await AppChannel.canInstallPackages()) {
       if (!mounted) return;
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Cần cho phép cài bản cập nhật'),
-          content: const Text(
-            'Ở màn hình tiếp theo, hãy bật "Cho phép từ nguồn này", '
+      final ok = await confirmDialog(
+        context,
+        title: 'Cần cho phép cài bản cập nhật',
+        message: 'Ở màn hình tiếp theo, hãy bật "Cho phép từ nguồn này", '
             'rồi quay lại đây và bấm "Tải về và cài đặt" lần nữa.\n\n'
             'Chỉ cần làm một lần.',
-            style: TextStyle(fontSize: 17, height: 1.4),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Để sau', style: TextStyle(fontSize: 18)),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Mở cài đặt', style: TextStyle(fontSize: 18)),
-            ),
-          ],
-        ),
+        confirmText: 'Mở cài đặt',
       );
-      if (ok == true) await AppChannel.openInstallPermissionSettings();
+      if (ok) await AppChannel.openInstallPermissionSettings();
       return;
     }
 
@@ -134,48 +120,74 @@ class _UpdateScreenState extends State<UpdateScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: AppColors.background,
-        surfaceTintColor: Colors.transparent,
-      ),
       body: SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
+        child: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const PageHeader(title: 'Cập nhật app'),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _versionCard(),
+                          const SizedBox(height: 14),
+                          ..._buildStage(),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+              child: _bottomButtons(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Thẻ "Đang dùng 1.0.2 → Bản mới 1.0.3".
+  Widget _versionCard() {
+    final info = _info;
+    final hasNew = _stage == _Stage.available ||
+        (_stage == _Stage.downloading && info != null);
+    Widget column(String label, String value, Color color) => Expanded(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Cập nhật app',
-                style: TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.text,
-                ),
-              ),
-              const SizedBox(height: 8),
+              Text(label, style: AppText.smallLabel),
+              const SizedBox(height: 6),
               Text(
-                'Phiên bản đang dùng: ${_current?.name ?? '...'}',
-                style: const TextStyle(fontSize: 18, color: AppColors.textSub),
-              ),
-              const SizedBox(height: 24),
-              const WarningBox(
-                  'Nên sao lưu trước khi cập nhật, phòng khi có sự cố.'),
-              const SizedBox(height: 12),
-              SizedBox(
-                height: 56,
-                child: OutlinedButton.icon(
-                  onPressed: _busy ? null : _openBackup,
-                  style: secondaryButtonStyle(),
-                  icon: const Icon(Icons.save_alt_rounded, size: 24),
-                  label: const Text('Sao lưu trước'),
+                value,
+                style: TextStyle(
+                  fontSize: 30,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.6,
+                  color: color,
                 ),
               ),
-              const SizedBox(height: 28),
-              ..._buildStage(),
             ],
           ),
-        ),
+        );
+    return AppCard(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 22),
+      child: Row(
+        children: [
+          column('Đang dùng', _current?.name ?? '...',
+              hasNew ? AppColors.textSub : AppColors.text),
+          if (hasNew) ...[
+            const Icon(Icons.chevron_right_rounded,
+                color: AppColors.muted, size: 30),
+            column('Bản mới', info!.versionName, AppColors.accentText),
+          ],
+        ],
       ),
     );
   }
@@ -183,136 +195,121 @@ class _UpdateScreenState extends State<UpdateScreen> {
   List<Widget> _buildStage() {
     switch (_stage) {
       case _Stage.idle:
-        return [
-          _primaryButton('Kiểm tra bản mới', _check),
-          const SizedBox(height: 8),
-          const Text(
-            'Chỉ lúc bấm nút này app mới kết nối Internet.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 15, color: AppColors.textSub),
-          ),
-        ];
       case _Stage.checking:
-        return [_primaryButton(null, null, busyText: 'Đang kiểm tra...')];
+        return const [
+          NoteBox('Chỉ lúc bấm "Kiểm tra bản mới" app mới kết nối Internet.'),
+        ];
       case _Stage.upToDate:
-        return [
-          _statusBox(Icons.check_circle_rounded, AppColors.accent,
-              'Bạn đang dùng bản mới nhất.'),
-          const SizedBox(height: 16),
-          SizedBox(
-            height: 56,
-            child: OutlinedButton(
-              onPressed: _check,
-              style: secondaryButtonStyle(),
-              child: const Text('Kiểm tra lại'),
-            ),
-          ),
+        return const [
+          NoteBox('Bạn đang dùng bản mới nhất.', kind: NoteKind.ok),
         ];
       case _Stage.available:
         final info = _info!;
         return [
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppColors.accent, width: 2),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Có bản mới ${info.versionName}',
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.accentText,
-                  ),
-                ),
-                if (info.notes.isNotEmpty) ...[
+          if (info.notes.isNotEmpty) ...[
+            AppCard(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Có gì mới',
+                      style: TextStyle(
+                          fontSize: 17, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 8),
-                  Text(
-                    info.notes,
-                    style: const TextStyle(
-                        fontSize: 17, color: AppColors.text, height: 1.4),
-                  ),
+                  Text(info.notes,
+                      style: const TextStyle(
+                          fontSize: 16,
+                          color: AppColors.textSub,
+                          height: 1.5)),
                 ],
-              ],
+              ),
             ),
-          ),
-          const SizedBox(height: 20),
-          _primaryButton('Tải về và cài đặt', _downloadAndInstall),
-          const SizedBox(height: 10),
-          const Text(
-            'Tải xong, Android sẽ hỏi "Cập nhật ứng dụng này?" → bấm Cập nhật. '
-            'Mật khẩu đã lưu vẫn giữ nguyên.',
-            style: TextStyle(
-                fontSize: 15, color: AppColors.textSub, height: 1.4),
+            const SizedBox(height: 14),
+          ],
+          const NoteBox(
+            'Mật khẩu đã lưu vẫn giữ nguyên sau khi cập nhật. '
+            'Tải xong, Android sẽ hỏi "Cập nhật ứng dụng này?" → bấm Cập nhật.',
+            kind: NoteKind.ok,
           ),
         ];
       case _Stage.downloading:
         final percent = _progress == null ? null : (_progress! * 100).round();
         return [
-          Text(
-            'Đang tải bản ${_info?.versionName ?? ''}...',
-            style: const TextStyle(fontSize: 18, color: AppColors.text),
-          ),
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: LinearProgressIndicator(value: _progress, minHeight: 12),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            percent == null ? '' : '$percent%',
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 17, color: AppColors.textSub),
+          AppCard(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text('Đang tải...',
+                          style: TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.w600)),
+                    ),
+                    Text(
+                      percent == null ? '' : '$percent%',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.accentText,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: _progress,
+                    minHeight: 12,
+                    backgroundColor: AppColors.accentSoft,
+                    color: AppColors.accent,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                const Text('Tự kiểm tra file an toàn trước khi cài',
+                    style: TextStyle(fontSize: 14.5, color: AppColors.textSub)),
+              ],
+            ),
           ),
         ];
       case _Stage.error:
         return [
-          _statusBox(Icons.error_outline_rounded, AppColors.error,
-              _error ?? 'Có lỗi xảy ra.'),
-          const SizedBox(height: 16),
-          _primaryButton('Thử lại', _check),
+          NoteBox(_error ?? 'Có lỗi xảy ra.', kind: NoteKind.warn),
         ];
     }
   }
 
-  Widget _primaryButton(String? text, VoidCallback? onPressed,
-      {String? busyText}) {
-    return SizedBox(
-      height: 64,
-      child: FilledButton(
-        onPressed: onPressed,
-        style: primaryButtonStyle(),
-        child: busyText != null ? busyLabel(busyText) : Text(text ?? ''),
-      ),
-    );
-  }
-
-  Widget _statusBox(IconData icon, Color color, String text) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border, width: 2),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: color, size: 28),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              text,
-              style: const TextStyle(
-                  fontSize: 18, color: AppColors.text, height: 1.4),
-            ),
+  Widget _bottomButtons() {
+    final Widget primary = switch (_stage) {
+      _Stage.idle => PrimaryButton(label: 'Kiểm tra bản mới', onPressed: _check),
+      _Stage.checking =>
+        PrimaryButton(label: '', busyText: 'Đang kiểm tra...', onPressed: null),
+      _Stage.upToDate => PrimaryButton(label: 'Kiểm tra lại', onPressed: _check),
+      _Stage.available => PrimaryButton(
+          label: 'Tải về và cài đặt',
+          icon: Icons.download_rounded,
+          onPressed: _downloadAndInstall),
+      _Stage.downloading =>
+        PrimaryButton(label: '', busyText: 'Đang tải...', onPressed: null),
+      _Stage.error => PrimaryButton(label: 'Thử lại', onPressed: _check),
+    };
+    return Column(
+      children: [
+        SizedBox(
+          height: 58,
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: _busy ? null : _openBackup,
+            style: softButtonStyle(),
+            icon: const Icon(Icons.cloud_upload_outlined, size: 24),
+            label: const Text('Sao lưu trước'),
           ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 10),
+        primary,
+      ],
     );
   }
 }

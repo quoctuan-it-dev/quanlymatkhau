@@ -4,9 +4,11 @@ import '../data/account.dart';
 import '../data/account_store.dart';
 import '../theme.dart';
 import '../widgets/app_icon.dart';
+import '../widgets/form_parts.dart';
 
-/// Màn hình 5: Nhập tài khoản (thêm mới) hoặc Sửa tài khoản.
-/// Đóng màn hình với kết quả true nếu đã lưu hoặc xóa.
+/// Màn hình 6: Nhập tài khoản (thêm mới) hoặc Sửa tài khoản.
+/// Đóng màn hình với kết quả true nếu đã lưu.
+/// (Bản 1.0.2: nút Xóa chuyển sang menu ⋯ trong cửa sổ sao chép.)
 class AccountFormScreen extends StatefulWidget {
   const AccountFormScreen({
     super.key,
@@ -57,7 +59,9 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
       _username.text = secret.username;
       _password.text = secret.password;
     } catch (_) {
-      _showSnack('Không đọc được dữ liệu của tài khoản này.');
+      if (mounted) {
+        showAppSnack(context, 'Không đọc được dữ liệu của tài khoản này.');
+      }
     }
     if (mounted) setState(() => _loading = false);
   }
@@ -88,71 +92,8 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
     } catch (_) {
       if (!mounted) return;
       setState(() => _saving = false);
-      _showSnack('Không lưu được. Hãy thử lại.');
+      showAppSnack(context, 'Không lưu được. Hãy thử lại.');
     }
-  }
-
-  Future<void> _delete() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('Xóa tài khoản ${widget.appName}?'),
-        content: const Text(
-          'Tên đăng nhập và mật khẩu đã lưu sẽ bị xóa khỏi máy. '
-          'Không thể hoàn tác.',
-          style: TextStyle(fontSize: 17),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Hủy', style: TextStyle(fontSize: 18)),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.error),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Xóa', style: TextStyle(fontSize: 18)),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    setState(() => _saving = true);
-    try {
-      await AccountStore.instance.delete(widget.account!);
-      if (mounted) Navigator.of(context).pop(true);
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _saving = false);
-      _showSnack('Không xóa được. Hãy thử lại.');
-    }
-  }
-
-  void _showSnack(String message) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message, style: const TextStyle(fontSize: 17))),
-    );
-  }
-
-  InputDecoration _decoration({String? hint, Widget? suffix, String? error}) {
-    OutlineInputBorder border(Color color) => OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: color, width: 2),
-        );
-    return InputDecoration(
-      hintText: hint,
-      hintStyle: const TextStyle(color: AppColors.textSub, fontSize: 20),
-      filled: true,
-      fillColor: Colors.white,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      enabledBorder: border(AppColors.border),
-      focusedBorder: border(AppColors.accent),
-      errorBorder: border(AppColors.error),
-      focusedErrorBorder: border(AppColors.error),
-      suffixIcon: suffix,
-      errorText: error,
-      errorStyle: const TextStyle(fontSize: 16),
-    );
   }
 
   @override
@@ -163,36 +104,57 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
           children: [
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 32, 24, 16),
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Center(
-                      child: AppIcon(
-                        packageName: widget.packageName,
-                        label: widget.appName,
-                        size: 72,
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: SquareIconButton(
+                        icon: Icons.arrow_back_ios_new_rounded,
+                        tooltip: 'Quay lại',
+                        onPressed: _saving
+                            ? null
+                            : () => Navigator.of(context).pop(false),
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    Text(
-                      widget.isEditing
-                          ? 'Sửa tài khoản cho'
-                          : 'Thêm tài khoản cho',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                          fontSize: 17, color: AppColors.textSub),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        AppIcon(
+                          packageName: widget.packageName,
+                          label: widget.appName,
+                          size: 66,
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                widget.isEditing
+                                    ? 'Sửa tài khoản cho'
+                                    : 'Thêm tài khoản cho',
+                                style: const TextStyle(
+                                    fontSize: 16, color: AppColors.textSub),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                widget.appName,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 30,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.6,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                    Text(
-                      widget.appName,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 30,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.text,
-                      ),
-                    ),
-                    const SizedBox(height: 36),
+                    const SizedBox(height: 30),
                     if (_loading)
                       const Center(child: CircularProgressIndicator())
                     else
@@ -202,52 +164,23 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
-              child: Row(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+              child: Column(
                 children: [
-                  Expanded(
-                    child: SizedBox(
-                      height: 60,
-                      child: OutlinedButton(
-                        onPressed: _saving
-                            ? null
-                            : () => Navigator.of(context).pop(false),
-                        style: OutlinedButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: AppColors.text,
-                          side: const BorderSide(
-                              color: AppColors.border, width: 2),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16)),
-                          textStyle: const TextStyle(
-                              fontSize: 20, fontWeight: FontWeight.w500),
-                        ),
-                        child: const Text('Hủy'),
-                      ),
-                    ),
+                  PrimaryButton(
+                    label: 'Lưu',
+                    busyText: _saving ? 'Đang lưu...' : null,
+                    onPressed: _loading ? null : _save,
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: SizedBox(
-                      height: 60,
-                      child: FilledButton(
-                        onPressed: _saving || _loading ? null : _save,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.accent,
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16)),
-                          textStyle: const TextStyle(
-                              fontSize: 21, fontWeight: FontWeight.w700),
-                        ),
-                        child: _saving
-                            ? const SizedBox(
-                                width: 24,
-                                height: 24,
-                                child: CircularProgressIndicator(
-                                    strokeWidth: 3, color: Colors.white),
-                              )
-                            : const Text('Lưu'),
-                      ),
+                  const SizedBox(height: 4),
+                  SizedBox(
+                    width: double.infinity,
+                    child: TextButton(
+                      onPressed: _saving
+                          ? null
+                          : () => Navigator.of(context).pop(false),
+                      style: ghostButtonStyle(),
+                      child: const Text('Hủy'),
                     ),
                   ),
                 ],
@@ -261,38 +194,22 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
 
   List<Widget> _buildFields() {
     return [
-      const Text(
-        'Tên đăng nhập',
-        style: TextStyle(
-          fontSize: 18,
-          fontWeight: FontWeight.w700,
-          color: AppColors.text,
-        ),
-      ),
-      const SizedBox(height: 10),
+      const FieldLabel('Tên đăng nhập'),
       TextField(
         controller: _username,
-        style: const TextStyle(fontSize: 22, color: AppColors.text),
-        decoration: _decoration(hint: 'Ví dụ: số điện thoại, email'),
+        style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w500),
+        decoration: appInputDecoration(hint: 'Ví dụ: số điện thoại, email'),
         textInputAction: TextInputAction.next,
         autocorrect: false,
         enableSuggestions: false,
         enableIMEPersonalizedLearning: false,
       ),
-      const SizedBox(height: 28),
-      const Text(
-        'Mật khẩu',
-        style: TextStyle(
-          fontSize: 18,
-          fontWeight: FontWeight.w700,
-          color: AppColors.text,
-        ),
-      ),
-      const SizedBox(height: 10),
+      const SizedBox(height: 22),
+      const FieldLabel('Mật khẩu'),
       TextField(
         controller: _password,
         obscureText: _obscure,
-        style: const TextStyle(fontSize: 22, color: AppColors.text),
+        style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w500),
         keyboardType: TextInputType.visiblePassword,
         textInputAction: TextInputAction.done,
         autocorrect: false,
@@ -302,8 +219,7 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
           if (_passwordError != null) setState(() => _passwordError = null);
         },
         onSubmitted: (_) => _save(),
-        decoration: _decoration(
-          error: _passwordError,
+        decoration: appInputDecoration(
           suffix: IconButton(
             tooltip: _obscure ? 'Hiện mật khẩu' : 'Ẩn mật khẩu',
             iconSize: 26,
@@ -313,29 +229,13 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
                 ? Icons.visibility_outlined
                 : Icons.visibility_off_outlined),
           ),
+        ).copyWith(
+          errorText: _passwordError,
+          errorStyle: const TextStyle(fontSize: 16),
         ),
       ),
-      const SizedBox(height: 16),
-      const Text(
-        'Có app chỉ cần mật khẩu, tên đăng nhập có thể để trống.',
-        style: TextStyle(fontSize: 16, color: AppColors.textSub, height: 1.4),
-      ),
-      if (widget.isEditing) ...[
-        const SizedBox(height: 32),
-        Center(
-          child: TextButton.icon(
-            onPressed: _saving ? null : _delete,
-            style: TextButton.styleFrom(
-              foregroundColor: AppColors.error,
-              minimumSize: const Size(0, 52),
-              textStyle:
-                  const TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
-            ),
-            icon: const Icon(Icons.delete_outline),
-            label: const Text('Xóa tài khoản này'),
-          ),
-        ),
-      ],
+      const SizedBox(height: 18),
+      const NoteBox('Có app chỉ cần mật khẩu, tên đăng nhập có thể để trống.'),
     ];
   }
 }

@@ -8,6 +8,7 @@ import '../data/account_store.dart';
 import '../services/app_channel.dart';
 import '../theme.dart';
 import 'app_icon.dart';
+import 'form_parts.dart';
 
 /// Kết quả khi đóng cửa sổ sao chép.
 enum CopySheetResult { edit, deleted }
@@ -19,15 +20,18 @@ Future<CopySheetResult?> showCopySheet(BuildContext context, Account account) {
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    backgroundColor: Colors.white,
+    backgroundColor: AppColors.surface,
+    barrierColor: const Color(0x8C0E1F3D),
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
     ),
     builder: (_) => _CopySheet(account: account),
   );
 }
 
 enum _Field { username, password, oldPassword }
+
+enum _MenuAction { edit, showOld, delete }
 
 class _CopySheet extends StatefulWidget {
   const _CopySheet({required this.account});
@@ -39,9 +43,6 @@ class _CopySheet extends StatefulWidget {
 }
 
 class _CopySheetState extends State<_CopySheet> {
-  static const _valueStyle = TextStyle(fontSize: 22, color: AppColors.text);
-  static const _darkGrey = Color(0xFF3D4A53);
-
   AccountSecret? _secret; // chỉ giữ trong lúc cửa sổ đang mở
   bool _installed = true;
   bool _loading = true;
@@ -92,34 +93,31 @@ class _CopySheetState extends State<_CopySheet> {
   }
 
   Future<void> _delete() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('Xóa tài khoản ${_account.appName}?'),
-        content: const Text(
-          'Tên đăng nhập và mật khẩu đã lưu sẽ bị xóa khỏi máy. '
+    final ok = await confirmDialog(
+      context,
+      title: 'Xóa tài khoản ${_account.appName}?',
+      message: 'Tên đăng nhập và mật khẩu đã lưu sẽ bị xóa khỏi máy. '
           'Không thể hoàn tác.',
-          style: TextStyle(fontSize: 17),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Hủy', style: TextStyle(fontSize: 18)),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.error),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Xóa', style: TextStyle(fontSize: 18)),
-          ),
-        ],
-      ),
+      confirmText: 'Xóa',
+      danger: true,
     );
-    if (ok != true || !mounted) return;
+    if (!ok || !mounted) return;
     try {
       await AccountStore.instance.delete(_account);
       if (mounted) Navigator.of(context).pop(CopySheetResult.deleted);
     } catch (_) {
       if (mounted) setState(() => _error = 'Không xóa được. Hãy thử lại.');
+    }
+  }
+
+  void _onMenu(_MenuAction action) {
+    switch (action) {
+      case _MenuAction.edit:
+        Navigator.of(context).pop(CopySheetResult.edit);
+      case _MenuAction.showOld:
+        setState(() => _showOld = true);
+      case _MenuAction.delete:
+        _delete();
     }
   }
 
@@ -144,7 +142,7 @@ class _CopySheetState extends State<_CopySheet> {
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -172,15 +170,16 @@ class _CopySheetState extends State<_CopySheet> {
     );
   }
 
+  /// Biểu tượng + tên app + ngày đổi mật khẩu + nút ⋯ (menu Sửa / Xóa).
   Widget _buildHeader() {
     return Row(
       children: [
         AppIcon(
           packageName: _account.packageName,
           label: _account.appName,
-          size: 64,
+          size: 62,
         ),
-        const SizedBox(width: 16),
+        const SizedBox(width: 14),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -190,218 +189,253 @@ class _CopySheetState extends State<_CopySheet> {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  fontSize: 28,
+                  fontSize: 27,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.text,
+                  letterSpacing: -0.5,
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 3),
               Text(
                 'Đổi mật khẩu lần cuối: ${_formatDate(_account.passwordChangedAt)}',
-                style: const TextStyle(fontSize: 15, color: AppColors.textSub),
+                style:
+                    const TextStyle(fontSize: 14.5, color: AppColors.textSub),
               ),
             ],
           ),
         ),
+        const SizedBox(width: 8),
+        _buildMenuButton(),
       ],
+    );
+  }
+
+  Widget _buildMenuButton() {
+    final hasOld = _secret?.previousPassword != null;
+    return PopupMenuButton<_MenuAction>(
+      tooltip: 'Thêm lựa chọn',
+      position: PopupMenuPosition.under,
+      offset: const Offset(0, 8),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      enabled: !_loading && _error == null,
+      onSelected: _onMenu,
+      itemBuilder: (_) => [
+        _menuItem(_MenuAction.edit, Icons.edit_outlined, 'Sửa tài khoản',
+            AppColors.accentSoft, AppColors.accentText, AppColors.text),
+        if (hasOld)
+          _menuItem(_MenuAction.showOld, Icons.history_rounded,
+              'Xem mật khẩu cũ', AppColors.background, AppColors.textSub,
+              AppColors.text),
+        const PopupMenuDivider(),
+        _menuItem(_MenuAction.delete, Icons.delete_outline_rounded,
+            'Xóa tài khoản', AppColors.errorSoft, AppColors.error,
+            AppColors.error),
+      ],
+      child: Container(
+        width: 52,
+        height: 52,
+        decoration: BoxDecoration(
+          color: AppColors.background,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: const Icon(Icons.more_horiz_rounded,
+            size: 28, color: AppColors.textSub),
+      ),
+    );
+  }
+
+  PopupMenuItem<_MenuAction> _menuItem(_MenuAction value, IconData icon,
+      String text, Color iconBg, Color iconFg, Color textColor) {
+    return PopupMenuItem<_MenuAction>(
+      value: value,
+      height: 60,
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: iconBg,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, size: 21, color: iconFg),
+          ),
+          const SizedBox(width: 14),
+          Text(
+            text,
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
+              color: textColor,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
   List<Widget> _buildBody(AccountSecret s) {
     return [
       if (s.username.isNotEmpty) ...[
-        _label('Tên đăng nhập'),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: _valueBox(Text(
-                _mask(s.username),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: _valueStyle,
-              )),
-            ),
-            const SizedBox(width: 10),
-            _copyButton(_Field.username, s.username),
-          ],
+        _fieldCard(
+          label: 'Tên đăng nhập',
+          value: _mask(s.username),
+          field: _Field.username,
+          copyValue: s.username,
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 12),
       ],
-      _label('Mật khẩu'),
-      const SizedBox(height: 8),
-      Row(
-        children: [
-          Expanded(
-            child: _valueBox(Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    _obscure ? '••••••••••' : s.password,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: _valueStyle,
-                  ),
-                ),
-                IconButton(
-                  tooltip: _obscure ? 'Hiện mật khẩu' : 'Ẩn mật khẩu',
-                  iconSize: 26,
-                  color: AppColors.textSub,
-                  onPressed: () => setState(() => _obscure = !_obscure),
-                  icon: Icon(_obscure
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined),
-                ),
-              ],
-            )),
-          ),
-          const SizedBox(width: 10),
-          _copyButton(_Field.password, s.password),
-        ],
+      _fieldCard(
+        label: 'Mật khẩu',
+        value: _obscure ? '••••••••••' : s.password,
+        field: _Field.password,
+        copyValue: s.password,
+        eye: IconButton(
+          tooltip: _obscure ? 'Hiện mật khẩu' : 'Ẩn mật khẩu',
+          iconSize: 26,
+          color: AppColors.textSub,
+          onPressed: () => setState(() => _obscure = !_obscure),
+          icon: Icon(_obscure
+              ? Icons.visibility_outlined
+              : Icons.visibility_off_outlined),
+        ),
+        spaced: _obscure,
       ),
-      if (s.previousPassword != null) ...[
-        const SizedBox(height: 8),
-        if (_showOld)
-          _buildOldBox(s.previousPassword!)
-        else
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () => setState(() => _showOld = true),
-              style: TextButton.styleFrom(
-                foregroundColor: AppColors.accentText,
-                minimumSize: const Size(0, 44),
-                padding: EdgeInsets.zero,
-                textStyle:
-                    const TextStyle(fontSize: 17, fontWeight: FontWeight.w500),
-              ),
-              icon: const Icon(Icons.history_rounded, size: 22),
-              label: const Text('Xem mật khẩu cũ'),
-            ),
-          ),
+      if (_showOld && s.previousPassword != null) ...[
+        const SizedBox(height: 12),
+        _buildOldBox(s.previousPassword!),
       ],
       const SizedBox(height: 20),
       if (!_installed) ...[
-        _buildNotInstalled(),
-        const SizedBox(height: 16),
+        const NoteBox(
+          'Chưa cài app này trên điện thoại. '
+          'Bạn vẫn sao chép được tên đăng nhập và mật khẩu.',
+          kind: NoteKind.warn,
+        ),
+        const SizedBox(height: 14),
       ],
-      SizedBox(
-        height: 64,
-        child: FilledButton(
-          onPressed: _installed ? _openApp : null,
-          style: FilledButton.styleFrom(
-            backgroundColor: AppColors.accent,
-            disabledBackgroundColor: AppColors.border,
-            disabledForegroundColor: _darkGrey,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-            textStyle: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: Text(
-                  _installed
-                      ? 'Mở ${_account.appName}'
-                      : 'Chưa cài ${_account.appName}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+      PrimaryButton(
+        label: _installed
+            ? 'Mở ${_account.appName}'
+            : 'Chưa cài ${_account.appName}',
+        icon: _installed ? Icons.north_east_rounded : null,
+        onPressed: _installed ? _openApp : null,
+      ),
+      const SizedBox(height: 14),
+      AnimatedSwitcher(
+        duration: const Duration(milliseconds: 200),
+        child: _copied == null
+            ? const SizedBox.shrink()
+            : Padding(
+                key: ValueKey(_copied),
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Center(child: _copiedPill()),
               ),
-              if (_installed) ...[
-                const SizedBox(width: 10),
-                const Icon(Icons.north_east_rounded, size: 24),
-              ],
+      ),
+      if (_installed)
+        const Text.rich(
+          TextSpan(
+            text: 'Bấm Mở, rồi giữ ngón tay vào ô và chọn ',
+            children: [
+              TextSpan(
+                text: 'Dán',
+                style: TextStyle(
+                    fontWeight: FontWeight.w700, color: AppColors.text),
+              ),
             ],
           ),
-        ),
-      ),
-      const SizedBox(height: 12),
-      if (_copied != null)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: Text(
-            '✓ Đã chép $_copiedName · tự xóa sau $kClipboardClearMinutes phút',
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w500,
-              color: AppColors.accentText,
-            ),
-          ),
-        ),
-      if (_installed)
-        const Text(
-          'Sao chép xong, bấm Mở rồi giữ ngón tay vào ô và chọn Dán',
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 16, color: AppColors.textSub, height: 1.4),
+          style:
+              TextStyle(fontSize: 15.5, color: AppColors.textSub, height: 1.45),
         ),
-      const SizedBox(height: 12),
-      const Divider(height: 1, color: AppColors.border),
-      const SizedBox(height: 4),
-      Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(CopySheetResult.edit),
-            style: TextButton.styleFrom(
-              foregroundColor: _darkGrey,
-              minimumSize: const Size(80, 48),
-              textStyle:
-                  const TextStyle(fontSize: 17, fontWeight: FontWeight.w500),
-            ),
-            child: const Text('Sửa'),
-          ),
-          const SizedBox(width: 24),
-          TextButton(
-            onPressed: _delete,
-            style: TextButton.styleFrom(
-              foregroundColor: AppColors.error,
-              minimumSize: const Size(80, 48),
-              textStyle:
-                  const TextStyle(fontSize: 17, fontWeight: FontWeight.w500),
-            ),
-            child: const Text('Xóa'),
-          ),
-        ],
-      ),
     ];
   }
 
-  Widget _label(String text) {
-    return Text(
-      text,
-      style: const TextStyle(
-        fontSize: 17,
-        fontWeight: FontWeight.w500,
-        color: AppColors.textSub,
-      ),
-    );
-  }
-
-  Widget _valueBox(Widget child) {
+  /// Viên thông báo "Đã chép ... · tự xóa sau 15 phút".
+  Widget _copiedPill() {
     return Container(
-      height: 56,
-      padding: const EdgeInsets.only(left: 16, right: 4),
-      alignment: Alignment.centerLeft,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
       decoration: BoxDecoration(
-        color: AppColors.background,
-        borderRadius: BorderRadius.circular(14),
+        color: AppColors.navy,
+        borderRadius: BorderRadius.circular(999),
       ),
-      child: child,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.check_rounded, color: Colors.white, size: 20),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              'Đã chép $_copiedName · tự xóa sau $kClipboardClearMinutes phút',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  /// Nút Sao chép; sau khi bấm đổi thành nút xanh "✓ Đã chép".
-  Widget _copyButton(_Field field, String value, {bool subtle = false}) {
+  /// Một ô thông tin: nhãn phía trên, giá trị + (con mắt) + nút Chép.
+  Widget _fieldCard({
+    required String label,
+    required String value,
+    required _Field field,
+    required String copyValue,
+    Widget? eye,
+    bool spaced = false,
+    bool subtle = false,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 8),
+          child: Text(label, style: AppText.smallLabel),
+        ),
+        Container(
+          padding: const EdgeInsets.fromLTRB(18, 8, 10, 8),
+          decoration: BoxDecoration(
+            color: AppColors.background,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: subtle ? 19 : 22,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: spaced ? 3 : 0.5,
+                    color: subtle ? AppColors.textSub : AppColors.text,
+                  ),
+                ),
+              ),
+              if (eye != null) eye,
+              const SizedBox(width: 4),
+              _copyButton(field, copyValue),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Nút Chép; sau khi bấm đổi thành nút xanh "✓ Đã chép".
+  Widget _copyButton(_Field field, String value) {
     final copied = _copied == field;
     final shape =
         RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
-    const textStyle = TextStyle(fontSize: 18, fontWeight: FontWeight.w700);
+    const textStyle = TextStyle(
+        fontFamily: kAppFont, fontSize: 17, fontWeight: FontWeight.w700);
     const padding = EdgeInsets.symmetric(horizontal: 14);
     return SizedBox(
-      height: 56,
+      height: 48,
       child: copied
           ? FilledButton.icon(
               onPressed: () => _copy(field, value),
@@ -414,32 +448,26 @@ class _CopySheetState extends State<_CopySheet> {
               icon: const Icon(Icons.check_rounded, size: 20),
               label: const Text('Đã chép'),
             )
-          : OutlinedButton(
+          : OutlinedButton.icon(
               onPressed: () => _copy(field, value),
               style: OutlinedButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: subtle ? _darkGrey : AppColors.accentText,
-                side: BorderSide(
-                  color: subtle ? AppColors.border : AppColors.accent,
-                  width: 2,
-                ),
+                backgroundColor: AppColors.surface,
+                foregroundColor: AppColors.accentText,
+                side: const BorderSide(color: AppColors.accent, width: 2),
                 shape: shape,
                 textStyle: textStyle,
                 padding: padding,
               ),
-              child: const Text('Sao chép'),
+              icon: const Icon(Icons.copy_rounded, size: 18),
+              label: const Text('Chép'),
             ),
     );
   }
 
-  /// Khung "Mật khẩu cũ" (chỉ hiện khi bấm "Xem mật khẩu cũ").
+  /// Ô "Mật khẩu cũ" (mở từ menu ⋯ → Xem mật khẩu cũ).
   Widget _buildOldBox(String old) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
-      decoration: BoxDecoration(
-        border: Border.all(color: AppColors.border, width: 2),
-        borderRadius: BorderRadius.circular(16),
-      ),
+      padding: const EdgeInsets.fromLTRB(4, 0, 0, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -448,70 +476,49 @@ class _CopySheetState extends State<_CopySheet> {
               Expanded(
                 child: Text(
                   'Mật khẩu cũ (dùng trước ${_formatDate(_account.passwordChangedAt)})',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.textSub,
-                  ),
+                  style: AppText.smallLabel,
                 ),
               ),
               TextButton(
                 onPressed: () => setState(() => _showOld = false),
                 style: TextButton.styleFrom(
                   foregroundColor: AppColors.accentText,
-                  minimumSize: const Size(48, 44),
+                  minimumSize: const Size(48, 40),
                 ),
                 child: const Text('Ẩn', style: TextStyle(fontSize: 16)),
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: _valueBox(Text(
-                  old,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 20, color: _darkGrey),
-                )),
-              ),
-              const SizedBox(width: 10),
-              _copyButton(_Field.oldPassword, old, subtle: true),
-            ],
+          Container(
+            padding: const EdgeInsets.fromLTRB(18, 8, 10, 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppColors.border, width: 2),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    old,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSub,
+                    ),
+                  ),
+                ),
+                _copyButton(_Field.oldPassword, old),
+              ],
+            ),
           ),
-          const SizedBox(height: 8),
-          const Text(
-            'Chỉ dùng khi vừa đổi mật khẩu mà app báo chưa đổi được.',
-            style: TextStyle(fontSize: 15, color: AppColors.textSub, height: 1.4),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Khung báo app đích đã bị gỡ.
-  Widget _buildNotInstalled() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFEF3E2),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: const Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.info_outline_rounded, color: Color(0xFF9A4A06)),
-          SizedBox(width: 12),
-          Expanded(
+          const Padding(
+            padding: EdgeInsets.fromLTRB(4, 8, 4, 0),
             child: Text(
-              'Chưa cài app này trên điện thoại. '
-              'Bạn vẫn sao chép được tên đăng nhập và mật khẩu.',
+              'Chỉ dùng khi vừa đổi mật khẩu mà app báo chưa đổi được.',
               style: TextStyle(
-                fontSize: 16,
-                color: Color(0xFF6B3304),
-                height: 1.45,
-              ),
+                  fontSize: 14.5, color: AppColors.textSub, height: 1.4),
             ),
           ),
         ],

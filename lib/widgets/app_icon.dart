@@ -42,7 +42,7 @@ class _AppIconState extends State<AppIcon> {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(widget.size / 4);
+    final radius = BorderRadius.circular(widget.size * 0.3);
     return SizedBox(
       width: widget.size,
       height: widget.size,
@@ -51,13 +51,20 @@ class _AppIconState extends State<AppIcon> {
         builder: (context, snapshot) {
           final bytes = snapshot.data;
           if (bytes != null) {
-            return ClipRRect(
-              borderRadius: radius,
-              child: Image.memory(
-                bytes,
-                fit: BoxFit.cover,
-                gaplessPlayback: true,
-                filterQuality: FilterQuality.medium,
+            // Viền mảnh mờ để logo nền trắng không bị chìm vào nền.
+            return Container(
+              foregroundDecoration: BoxDecoration(
+                borderRadius: radius,
+                border: Border.all(color: const Color(0x170F1B2D), width: 1.5),
+              ),
+              child: ClipRRect(
+                borderRadius: radius,
+                child: Image.memory(
+                  bytes,
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
+                  filterQuality: FilterQuality.medium,
+                ),
               ),
             );
           }
